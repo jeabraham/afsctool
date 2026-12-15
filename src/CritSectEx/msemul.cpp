@@ -1005,7 +1005,7 @@ static int timedThreadInitialise(pthread_timed_t *tt, const pthread_attr_t */*at
                           LPTHREAD_START_ROUTINE start_routine, void *arg )
 { int ret = 0;
 	if( tt ){
-		memset( tt, 0, sizeof(pthread_timed_t) );
+		memset( (void*)tt, 0, sizeof(pthread_timed_t) );
 		ret = pthread_mutex_init( &tt->m, NULL );
 		if( ret ){
 			return ret;

@@ -1875,7 +1875,7 @@ next_arg:
 			}
 			if (PP && nJobs > 0) {
 				struct folder_info *fi = getParallelProcessorJobInfo(PP);
-				memcpy(fi, &folderinfo, sizeof(*fi));
+				memcpy((void*)fi, &folderinfo, sizeof(*fi));
  				// reset certain fields
 				fi->num_files = 0;
 				fi->num_compressed = 0;
@@ -1900,7 +1900,7 @@ next_arg:
 			struct folder_info *fi = getParallelProcessorJobInfo(PP);
 			if (!fi->z_compression) {
 				// not yet initialised
-				memcpy(fi, &folderinfo, sizeof(*fi));
+				memcpy((void*)fi, &folderinfo, sizeof(*fi));
  				// reset certain fields
 				fi->num_files = 0;
 				fi->num_compressed = 0;

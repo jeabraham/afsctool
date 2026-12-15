@@ -19,7 +19,10 @@ if(NOT PKG_ZLIBP_FOUND)
 else()
 	set(ZLIBP_DEFINITIONS ${PKG_ZLIBP_CFLAGS_OTHER})
 	set(ZLIBP_VERSION ${PKG_ZLIBP_VERSION})
-	set(ZLIBP_INCLUDE_DIR ${PKG_ZLIBP_INCLUDEDIR})
+	set(ZLIBP_INCLUDE_DIR ${PKG_ZLIBP_INCLUDE_DIRS})
+	if(NOT ZLIBP_INCLUDE_DIR)
+		set(ZLIBP_INCLUDE_DIR ${PKG_ZLIBP_INCLUDEDIR})
+	endif()
 	set(ZLIBP_LIBRARIES ${PKG_ZLIBP_LIBRARIES})
     if(PKG_ZLIBP_LIBRARY_DIRS)
         set(ZLIBP_LIBRARY_LDFLAGS "-L${PKG_ZLIBP_LIBRARY_DIRS}")
@@ -28,11 +31,17 @@ else()
     endif()
 endif()
 
+foreach(_dir ${ZLIBP_INCLUDE_DIR})
+    if(_dir MATCHES ".*/usr/include$")
+        list(REMOVE_ITEM ZLIBP_INCLUDE_DIR "${_dir}")
+    endif()
+endforeach()
+
 find_package_handle_standard_args(ZLIBP
     FOUND_VAR
         ZLIBP_FOUND
     REQUIRED_VARS
-        ZLIBP_INCLUDE_DIR
+        ZLIBP_LIBRARIES
     VERSION_VAR
         ZLIBP_VERSION
 )

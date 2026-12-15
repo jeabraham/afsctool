@@ -117,7 +117,7 @@ ParallelFileProcessor::ParallelFileProcessor(int n, int r, int verbose)
 	ioLockedFlag = false;
 	ioLockingThread = 0;
 	verboseLevel = verbose;
-	memset( &jobInfo, 0, sizeof(jobInfo) );
+	memset( (void*)&jobInfo, 0, sizeof(jobInfo) );
 	z_dataSetInfo.set_empty_key(std::string());
 	z_dataSetInfoForFile.set_empty_key(std::string());
 	// there appears to be no reason to invoke set_deleted_key();

@@ -67,7 +67,7 @@ struct folder_info
 public:
 	folder_info()
 	{
-		memset( this, 0, sizeof(struct folder_info) );
+		memset( (void*)this, 0, sizeof(struct folder_info) );
 	}
 	folder_info(const struct folder_info *src)
 	{
@@ -83,7 +83,7 @@ private:
 	void init(const struct folder_info *src)
 	{
 //		   fprintf( stderr, "folder_info::init(%p): copying to this=%p\n", src, this );
-		memcpy( this, src, sizeof(struct folder_info) );
+		memcpy( (void*)this, src, sizeof(struct folder_info) );
 		// we don't duplicate the filetypeslist!
 		filetypeslist = NULL;
 		filetypeslistlen = filetypeslistsize = 0;
