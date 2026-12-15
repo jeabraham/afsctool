@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.1 FATAL_ERROR)
 
-project(afsctool VERSION 1.7.0)
+project(afsctool VERSION 1.7.3)
 set(afsctool_FULL_VERSION "${afsctool_VERSION_MAJOR}.${afsctool_VERSION_MINOR}.${afsctool_VERSION_PATCH}.${afsctool_VERSION_TWEAK}")
 
 include(CheckTypeSize)
@@ -40,6 +40,8 @@ endif()
 # Not currently possible on Linux because the fts functions are incompatible
 # add_definitions("-D_FILE_OFFSET_BITS=64")
 
+set(CXX_STDLIB "" CACHE STRING "C++ standard library to use; when not empty this gets passed to the compiler/linker via `-stdlib=<val>`") 
+
 set(CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/_cmake/modules ${CMAKE_MODULE_PATH} )
 
 include(FeatureSummary)
@@ -48,15 +50,16 @@ include(CheckIncludeFile)
 include(GetGitRevisionDescription)
 
 set(CMAKE_CXX_STANDARD 11)
+if (NOT "${CXX_STDLIB}" STREQUAL "")
+    string(FIND ${CMAKE_CXX_FLAGS} "-stdlib=${CXX_STDLIB}" result)
+    if ("${result}" MATCHES "-1")
+        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -stdlib=${CXX_STDLIB}")
+    endif()
+endif()
 
 find_package(ZLIBP 1.2.8 REQUIRED)
 find_package(SPARSEHASH)
-if(APPLE)
-    find_file(LZVN_HEADER "FastCompression.h")
-    find_library(LZVN_LIBRARY "FastCompression")
-    message(STATUS "LZVN_HEADER,LIB: ${LZVN_HEADER} ${LZVN_LIBRARY}")
-    include_directories(${ZLIBP_INCLUDE_DIR})
-endif()
+include_directories(${ZLIBP_INCLUDE_DIR})
 
 include_directories(${SPARSEHASH_INCLUDE_DIR}
     ${CMAKE_CURRENT_BINARY_DIR}
@@ -64,19 +67,18 @@ include_directories(${SPARSEHASH_INCLUDE_DIR}
 link_directories(${SPARSEHASH_LIBRARY})
 add_definitions(-DSUPPORT_PARALLEL)
 if(ZLIB_SINGLESHOT)
-    add_definitions(ZLIB_SINGLESHOT_OUTBUF)
+    add_definitions(-DZLIB_SINGLESHOT_OUTBUF)
 endif()
 if(APPLE)
-    if(LZVN_HEADER AND LZVN_LIBRARY)
-        message(STATUS "Enabling LZVN support")
+    if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/src/private/lzfse/CMakeLists.txt")
+        message(STATUS "Enabling LZVN and (possibly) LZFSE support")
         add_definitions(-DHAS_LZVN)
-        get_filename_component(LZVN_INCLUDE_DIR ${LZVN_HEADER} DIRECTORY)
-        if (NOT ${LZVN_INCLUDE_DIR} STREQUAL ${ZLIBP_INCLUDE_DIR})
-            include_directories(${LZVN_INCLUDE_DIR})
-        endif()
+        add_definitions(-DHAS_LZFSE)
+        add_subdirectory(src/private/lzfse)
+        include_directories(src/private/lzfse)
+        set(HAS_LZFSE 1)
     else()
-        message(STATUS "LZVN support is disabled")
-        unset(LZVN_LIBRARY)
+        message(WARNING "Not enabling LZVN/LZFSE support - did you check out the lzfse submodule?!")
     endif()
 endif()
 
@@ -121,6 +123,7 @@ set_source_files_properties(src/afsctool.c PROPERTIES COMPILE_DEFINITIONS AFSCTO
 add_executable(${AFSCTOOL}
     src/afsctool.c
     src/main.cpp
+    src/os_version_check.c
     $<TARGET_OBJECTS:PP>
 )
 if(HFSCOMPRESS_TO_ZFS)
@@ -131,10 +134,10 @@ endif()
 set_target_properties(${AFSCTOOL} PROPERTIES
     LINK_FLAGS "${ZLIBP_LIBRARY_LDFLAGS}")
 target_link_libraries(${AFSCTOOL} ${ZLIBP_LIBRARIES} ${PKG_SPARSEHASH_LIBRARIES})
-if(LZVN_LIBRARY)
-    target_link_libraries(${AFSCTOOL} ${LZVN_LIBRARY})
-endif()
 if(APPLE)
+    if(HAS_LZFSE)
+        target_link_libraries(${AFSCTOOL} lzfse)
+    endif()
     target_link_libraries(${AFSCTOOL} "-framework CoreServices")
 
     install(TARGETS ${AFSCTOOL} DESTINATION ${CMAKE_INSTALL_PREFIX}/bin)
@@ -153,6 +156,7 @@ if(APPLE)
     target_link_libraries(${ZFSCTOOL} "-framework CoreServices")
 else()
     target_link_libraries(${ZFSCTOOL} "-lrt -ldl -lbsd -pthread")
+    install(TARGETS ${ZFSCTOOL} DESTINATION ${CMAKE_INSTALL_PREFIX}/bin)
 endif()
 
 FEATURE_SUMMARY(WHAT ALL INCLUDE_QUIET_PACKAGES FATAL_ON_MISSING_REQUIRED_PACKAGES)

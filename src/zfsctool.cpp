@@ -80,6 +80,7 @@ const long long int sizeunit2[sizeunits] = {1024, 1024 * 1024, 1024 * 1024 * 102
 											(long long int) 1024 * 1024 * 1024 * 1024 * 1024, (long long int) 1024 * 1024 * 1024 * 1024 * 1024 * 1024
 										   };
 
+static long long num_skipped = 0;
 static int printVerbose = 0;
 void printFileInfo(const char *filepath, struct stat *fileinfo);
 
@@ -988,12 +989,17 @@ void compressFile(const char *inFile, struct stat *inFileInfo, struct folder_inf
 	// use open() with an exclusive lock so no one can modify the file while we're at it
 	// open RO in testing mode
 #ifdef linux
-	int fdIn = testing ? open64(inFile, O_RDONLY | O_EXLOCK) : open64(inFile, O_RDWR | O_EXLOCK);
+	int fdIn = testing ? open64(inFile, O_RDONLY | O_EXLOCK | O_NONBLOCK) : open64(inFile, O_RDWR | O_EXLOCK | O_NONBLOCK);
 #else
-	int fdIn = testing ? open(inFile, O_RDONLY | O_EXLOCK) : open(inFile, O_RDWR | O_EXLOCK);
+	int fdIn = testing ? open(inFile, O_RDONLY | O_EXLOCK | O_NONBLOCK) : open(inFile, O_RDWR | O_EXLOCK | O_NONBLOCK);
 #endif
 	if (fdIn == -1) {
-		fprintf(stderr, "%s: %s\n", inFile, strerror(errno));
+		if (errno == EAGAIN || errno == EWOULDBLOCK) {
+			fprintf(stderr, "File \"%s\" probably locked (%s)\n", inFile, strerror(errno));
+		} else {
+			fprintf(stderr, "Error opening file \"%s\": %s\n", inFile, strerror(errno));
+		}
+		num_skipped += 1;
 		goto bail;
 	}
 	inBuf = malloc(filesize);
@@ -1443,7 +1449,11 @@ void printFolderInfo(struct folder_info *folderinfo, bool hardLinkCheck)
 {
 	long long foldersize, foldersize_rounded;
 
-	printf("Total number of files: %lld\n", folderinfo->num_files);
+	printf("Total number of files: %lld", folderinfo->num_files);
+	if (num_skipped) {
+		printf(", %lld skipped", num_skipped);
+	}
+	printf("\n");
 	if (hardLinkCheck)
 		printf("Total number of file hard links: %lld\n", folderinfo->num_hard_link_files);
 	printf("Total number of folders: %lld\n", folderinfo->num_folders);
@@ -1526,7 +1536,7 @@ void process_folder(FTS *currfolder, struct folder_info *folderinfo)
 	fts_close(currfolder);
 }
 
-#define COMPRESSIONNAMES "on|off|gzip|gzip-1|gzip-2|gzip-3|gzip-4|gzip-5|gzip-6|gzip-7|gzip-8|gzip-9|lz4|lzjb|zle"
+#define COMPRESSIONNAMES "on|off|gzip|gzip-[1-9]|lz4|lzjb|zle|zstd|zstd-[1-19]"
 
 void printUsage()
 {
@@ -1616,7 +1626,24 @@ int zfsctool(int argc, const char *argv[])
 					codec = argv[i];
 					std::set<std::string> compNames;
 					split(COMPRESSIONNAMES, compNames, '|');
-					//std::cerr << compNames << std::endl;
+					// check for and expand "gzip-[1-9]"
+					if (compNames.count("gzip-[1-9]")) {
+						compNames.erase("gzip-[1-9]");
+						for (auto c = 1 ; c < 10 ; ++c) {
+							compNames.insert("gzip-" + std::to_string(c));
+						}
+					}
+					// check for and expand "zstd-[1-9]"
+					if (compNames.count("zstd-[1-19]")) {
+						compNames.erase("zstd-[1-19]");
+						for (auto c = 1 ; c < 20 ; ++c) {
+							compNames.insert("zstd-" + std::to_string(c));
+						}
+					}
+// 					for (auto c : compNames) {
+// 						std::cerr << c << " ";
+// 					}
+// 					std::cerr << std::endl;
 					if (strcasecmp(argv[i], "test") == 0) {
 						// map to all lowercase
 						codec = "test";
